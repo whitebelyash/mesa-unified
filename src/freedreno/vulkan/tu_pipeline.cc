@@ -1994,7 +1994,11 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
          cache_hit &= !!nir_shaders;
       }
 
-      if (application_cache_hit && builder->cache != builder->device->mem_cache) {
+      /* A missing stage breaks out before its per-stage feedback is
+       * accumulated. Only a complete lookup can be an application hit.
+       */
+      if (cache_hit && application_cache_hit &&
+          builder->cache != builder->device->mem_cache) {
          pipeline_feedback.flags |=
             VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT;
       }
