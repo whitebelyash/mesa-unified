@@ -186,6 +186,18 @@ test('ir3_dce_test',
   suite: ['freedreno'],
 )
 
+test('ir3_uses_test',
+  executable(
+    'ir3_uses_test',
+    'tests/uses.c',
+    link_with: libfreedreno_ir3,
+    link_args: ld_args_build_id,
+    dependencies: [idep_mesautil, idep_nir],
+    include_directories: [inc_freedreno, inc_include, inc_src],
+  ),
+  suite: ['freedreno'],
+)
+
 test('ir3_delay_test',
   executable(
     'ir3_delay_test',

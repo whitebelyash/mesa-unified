@@ -78,10 +78,8 @@ lower_phi(void *ctx, struct ir3_instruction *phi)
 bool
 ir3_lower_shared_phis(struct ir3 *ir)
 {
-   void *mem_ctx = ralloc_context(NULL);
+   void *mem_ctx = NULL;
    bool progress = false;
-
-   ir3_find_ssa_uses(ir, mem_ctx, false);
 
    foreach_block (block, &ir->block_list) {
       bool pred_physical_edge = false;
@@ -105,6 +103,13 @@ ir3_lower_shared_phis(struct ir3 *ir)
          if (!(phi->dsts[0]->flags & IR3_REG_SHARED))
             continue;
 
+         /* Most shaders have no shared phi on a physical edge. Build
+          * the use sets only when the first rewrite needs them.
+          */
+         if (!mem_ctx) {
+            mem_ctx = ralloc_context(NULL);
+            ir3_find_ssa_uses(ir, mem_ctx, false);
+         }
          lower_phi(mem_ctx, phi);
          progress = true;
       }
