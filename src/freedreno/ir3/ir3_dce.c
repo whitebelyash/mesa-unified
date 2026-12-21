@@ -87,12 +87,6 @@ remove_unused_by_block(struct ir3_block *block)
             }
          }
 
-         /* prune false-deps, etc: */
-         foreach_ssa_use (use, instr)
-            foreach_ssa_srcp_n (srcp, n, use)
-               if (*srcp == instr)
-                  *srcp = NULL;
-
          ir3_instr_remove(instr);
          progress = true;
       } else if (instr->opc == OPC_META_COLLECT) {
@@ -199,6 +193,18 @@ find_and_remove_unused(struct ir3 *ir, struct ir3_shader_variant *so)
     */
    foreach_block (block, &ir->block_list) {
       foreach_instr (instr, &block->instr_list) {
+         /* ir3_instr_remove unlinks the instruction with list_delinit.
+          * Clear references to removed definitions (including false
+          * dependencies) before the next mark pass. Look at the list
+          * because certain control instructions survive even if unused.
+          */
+         if (progress) {
+            foreach_ssa_srcp (srcp, instr) {
+               if (*srcp && list_is_empty(&(*srcp)->node))
+                  *srcp = NULL;
+            }
+         }
+
          if (instr->opc != OPC_META_SPLIT)
             continue;
 
@@ -233,17 +239,12 @@ find_and_remove_unused(struct ir3 *ir, struct ir3_shader_variant *so)
 bool
 ir3_dce(struct ir3 *ir, struct ir3_shader_variant *so)
 {
-   void *mem_ctx = ralloc_context(NULL);
    bool progress, made_progress = false;
-
-   ir3_find_ssa_uses(ir, mem_ctx, true);
 
    do {
       progress = find_and_remove_unused(ir, so);
       made_progress |= progress;
    } while (progress);
-
-   ralloc_free(mem_ctx);
 
    return made_progress;
 }
