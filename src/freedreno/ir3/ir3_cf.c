@@ -226,7 +226,42 @@ ir3_cf(struct ir3 *ir, struct ir3_shader_variant *so)
    void *mem_ctx = ralloc_context(NULL);
    bool progress = false;
 
-   ir3_find_ssa_uses(ir, mem_ctx, false);
+   /* Only MOV sources can be rewritten. A definition may occur after
+    * its use, so clear all stale sets before selecting the candidates.
+    */
+   foreach_block (block, &ir->block_list) {
+      foreach_instr (instr, &block->instr_list)
+         instr->uses = NULL;
+   }
+
+   bool any = false;
+   foreach_block (block, &ir->block_list) {
+      foreach_instr (instr, &block->instr_list) {
+         if (instr->opc != OPC_MOV)
+            continue;
+         struct ir3_instruction *src = ssa(instr->srcs[0]);
+         if (src && !src->uses && is_alu(src)) {
+            src->uses = _mesa_pointer_set_create(mem_ctx);
+            any = true;
+         }
+      }
+   }
+   if (!any) {
+      ralloc_free(mem_ctx);
+      return false;
+   }
+
+   /* Record every real use of a candidate. A non-MOV consumer must
+    * still veto folding even if it precedes the first conversion.
+    */
+   foreach_block (block, &ir->block_list) {
+      foreach_instr (instr, &block->instr_list) {
+         foreach_ssa_src_n (src, n, instr) {
+            if (!__is_false_dep(instr, n) && src->uses)
+               _mesa_set_add(src->uses, instr);
+         }
+      }
+   }
 
    foreach_block (block, &ir->block_list) {
       foreach_instr (instr, &block->instr_list) {

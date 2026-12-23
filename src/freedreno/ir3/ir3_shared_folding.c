@@ -14,7 +14,7 @@
 #include "ir3.h"
 
 static bool
-try_shared_folding(struct ir3_instruction *mov, void *mem_ctx)
+try_shared_folding(struct ir3_instruction *mov, void **ctx)
 {
    if (mov->opc != OPC_MOV)
       return false;
@@ -26,6 +26,13 @@ try_shared_folding(struct ir3_instruction *mov, void *mem_ctx)
    struct ir3_instruction *src = ssa(mov->srcs[0]);
    if (!src)
       return false;
+
+   /* Until the first candidate, this pass has not mutated the IR. */
+   if (!*ctx) {
+      *ctx = ralloc_context(NULL);
+      ir3_find_ssa_uses(mov->block->shader, *ctx, false);
+   }
+   void *mem_ctx = *ctx;
 
    if (mov->cat1.dst_type != mov->cat1.src_type) {
       /* Check if the conversion can be folded into the source by ir3_cf */
@@ -116,17 +123,15 @@ try_shared_folding(struct ir3_instruction *mov, void *mem_ctx)
 bool
 ir3_shared_fold(struct ir3 *ir)
 {
-   void *mem_ctx = ralloc_context(NULL);
+   void *mem_ctx = NULL;
    bool progress = false;
-
-   ir3_find_ssa_uses(ir, mem_ctx, false);
 
    /* Folding a phi can push the mov up to its sources, so iterate blocks in
     * reverse to try and convert an entire phi-web in one go.
     */
    foreach_block_rev (block, &ir->block_list) {
       foreach_instr_safe (instr, &block->instr_list) {
-         progress |= try_shared_folding(instr, mem_ctx);
+         progress |= try_shared_folding(instr, &mem_ctx);
       }
    }
 
